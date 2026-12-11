@@ -212,18 +212,41 @@ module K8s
       process_list(list)
     end
 
+    # Yields each resource, fetching `limit` per request, so only one page is held in memory.
     # @param labelSelector [nil, String, Hash{String => String}]
     # @param fieldSelector [nil, String, Hash{String => String}]
     # @param namespace [nil, String]
+    # @param limit [Integer]
+    # @return [Enumerator] without a block
+    def each(labelSelector: nil, fieldSelector: nil, namespace: @namespace, limit: 500, &block)
+      return enum_for(:each, labelSelector: labelSelector, fieldSelector: fieldSelector, namespace: namespace, limit: limit) unless block
+
+      continue = nil
+      loop do
+        page = meta_list(labelSelector: labelSelector, fieldSelector: fieldSelector, namespace: namespace,
+                         limit: limit, continue: continue)
+        process_list(page).each(&block)
+        continue = page.metadata&.continue
+        break if continue.nil? || continue.empty?
+      end
+    end
+
+    # @param labelSelector [nil, String, Hash{String => String}]
+    # @param fieldSelector [nil, String, Hash{String => String}]
+    # @param namespace [nil, String]
+    # @param limit [nil, Integer]
+    # @param continue [nil, String] token from the previous page's metadata.continue
     # @return [K8s::API::MetaV1::List]
-    def meta_list(labelSelector: nil, fieldSelector: nil, namespace: @namespace)
+    def meta_list(labelSelector: nil, fieldSelector: nil, namespace: @namespace, limit: nil, continue: nil)
       @transport.request(
         method: 'GET',
         path: path(namespace: namespace),
         response_class: K8s::API::MetaV1::List,
         query: make_query(
           'labelSelector' => selector_query(labelSelector),
-          'fieldSelector' => selector_query(fieldSelector)
+          'fieldSelector' => selector_query(fieldSelector),
+          'limit' => limit,
+          'continue' => continue
         )
       )
     end

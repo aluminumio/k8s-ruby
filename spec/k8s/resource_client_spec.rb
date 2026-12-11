@@ -63,6 +63,26 @@ RSpec.describe K8s::ResourceClient do
       end
     end
 
+    describe '#each' do
+      let(:node) { JSON.parse(fixture('api/nodes-list.json'))['items'].first }
+
+      def page(names, continue)
+        items = names.map { |name| node.merge('metadata' => node['metadata'].merge('name' => name)) }
+        { status: 200, headers: { 'Content-Type' => 'application/json' },
+          body: JSON.generate(kind: 'NodeList', apiVersion: 'v1', metadata: { continue: continue }, items: items) }
+      end
+
+      before do
+        stub_request(:get, 'localhost:8080/api/v1/nodes?limit=2').to_return(page(%w[a b], 'tok'))
+        stub_request(:get, 'localhost:8080/api/v1/nodes?limit=2&continue=tok').to_return(page(%w[c], ''))
+      end
+
+      it "follows continue tokens and yields every resource" do
+        expect(subject.each(limit: 2).map { |item| [item.kind, item.metadata.name] })
+          .to eq [%w[Node a], %w[Node b], %w[Node c]]
+      end
+    end
+
     context "GET /api/v1/nodes/*" do
       before do
         stub_request(:get, 'localhost:8080/api/v1/nodes/ubuntu-xenial')
