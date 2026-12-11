@@ -8,6 +8,13 @@ on:
   workflow_dispatch:
 
 jobs:
+  build-3-1:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker compose build rspec-3.1
+      - run: docker compose run rspec-3.1
+
   build-3-2:
     runs-on: ubuntu-latest
     steps:
